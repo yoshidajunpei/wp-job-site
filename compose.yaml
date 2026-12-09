@@ -1,0 +1,70 @@
+# ローカル開発用の WordPress 環境
+#   WordPress : http://localhost:8090  （管理画面 /wp-admin）
+#   Mailpit   : http://localhost:8025  （応募フォームから送信されたメールを確認する）
+services:
+  db:
+    image: mariadb:11
+    environment:
+      MARIADB_DATABASE: wordpress
+      MARIADB_USER: wordpress
+      MARIADB_PASSWORD: wordpress
+      MARIADB_ROOT_PASSWORD: root
+      TZ: Asia/Tokyo
+    volumes:
+      - dbdata:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  wordpress:
+    image: wordpress:6-php8.3-apache
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8090:80"
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: wordpress
+      WORDPRESS_DEBUG: "1"
+      TZ: Asia/Tokyo
+    volumes:
+      - wpdata:/var/www/html
+      # 自作のテーマと mu-plugin だけをリポジトリで管理する
+      - ./wp-content/themes/kyujin:/var/www/html/wp-content/themes/kyujin
+      - ./wp-content/mu-plugins:/var/www/html/wp-content/mu-plugins
+      - ./data:/data:ro
+
+  # 初期設定（WordPress のインストール、プラグイン、サンプルデータ）を行う WP-CLI
+  cli:
+    image: wordpress:cli-php8.3
+    profiles: ["tools"]
+    user: "33:33"
+    depends_on:
+      - wordpress
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_NAME: wordpress
+      WORDPRESS_DB_USER: wordpress
+      WORDPRESS_DB_PASSWORD: wordpress
+      WP_CLI_CONFIG_PATH: /scripts/wp-cli.yml
+      WP_CLI_CACHE_DIR: /tmp/wp-cli-cache
+    volumes:
+      - wpdata:/var/www/html
+      - ./wp-content/themes/kyujin:/var/www/html/wp-content/themes/kyujin
+      - ./wp-content/mu-plugins:/var/www/html/wp-content/mu-plugins
+      - ./data:/data:ro
+      - ./bin:/scripts:ro
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "8025:8025"
+
+volumes:
+  dbdata:
+  wpdata:
